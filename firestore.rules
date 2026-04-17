@@ -1,0 +1,50 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Products: Anyone signed in can read (for POS), only authenticated users can write (admin simplified)
+    match /products/{productId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() 
+        && request.resource.data.name is string 
+        && request.resource.data.sku is string
+        && request.resource.data.price is number
+        && request.resource.data.stock is number;
+      allow update: if isSignedIn() 
+        && request.resource.data.name is string
+        && request.resource.data.price is number;
+      allow delete: if isSignedIn();
+    }
+
+    // Sales: Anyone signed in can read their own or all (simplified for shop staff), can create
+    match /sales/{saleId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.items is list
+        && request.resource.data.totalAmount is number;
+    }
+    
+    // User profile/metadata
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+    }
+  }
+}
